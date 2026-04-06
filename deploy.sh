@@ -3,6 +3,34 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="$ROOT_DIR/docker-compose.yml"
+CONFIG_BASE_DIR="${CONFIG_BASE_DIR:-/var/app/config}"
+
+load_env_file() {
+  local target_env="$1"
+  local env_file=""
+  local server_env_file="$CONFIG_BASE_DIR/traefik/$target_env.env"
+
+  if [ "$target_env" = "prd" ] && [ -n "${DEPLOY_ENV_FILE_PRD:-}" ]; then
+    env_file="$DEPLOY_ENV_FILE_PRD"
+  elif [ "$target_env" = "stg" ] && [ -n "${DEPLOY_ENV_FILE_STG:-}" ]; then
+    env_file="$DEPLOY_ENV_FILE_STG"
+  elif [ -n "${DEPLOY_ENV_FILE:-}" ]; then
+    env_file="$DEPLOY_ENV_FILE"
+  elif [ -f "$server_env_file" ]; then
+    env_file="$server_env_file"
+  fi
+
+  if [ ! -f "$env_file" ]; then
+    echo "Traefik env file not found: $server_env_file" >&2
+    exit 1
+  fi
+
+  echo "Loading deploy env file: $env_file"
+  set -a
+  # shellcheck disable=SC1090
+  . "$env_file"
+  set +a
+}
 
 usage() {
   cat <<'EOF'
@@ -20,6 +48,8 @@ Environment variables:
   TRAEFIK_DASHBOARD_AUTH           Required dashboard basic auth hash
   APP_DATA_DIR                     Optional host app data base dir (default: /var/app)
   LOGS_DIR                         Optional host logs base dir (default: /var/logs)
+  ARTIFACTORY_DOCKER_REGISTRY      Required Artifactory Docker registry host (e.g. localhost:8082)
+  ARTIFACTORY_DOCKER_REPO          Required Artifactory Docker repo key (e.g. docker-virtual)
   DEPLOY_DIR                       Optional remote target dir (default: /var/app/traefik-<env>)
   DEPLOY_HOST                      Optional SSH target (e.g. user@217.154.114.251)
 
@@ -27,6 +57,8 @@ Environment-specific overrides (suffix with _STG or _PRD):
   TRAEFIK_DASHBOARD_AUTH_STG / TRAEFIK_DASHBOARD_AUTH_PRD
   APP_DATA_DIR_STG / APP_DATA_DIR_PRD
   LOGS_DIR_STG / LOGS_DIR_PRD
+  ARTIFACTORY_DOCKER_REGISTRY_STG / ARTIFACTORY_DOCKER_REGISTRY_PRD
+  ARTIFACTORY_DOCKER_REPO_STG / ARTIFACTORY_DOCKER_REPO_PRD
   DEPLOY_DIR_STG / DEPLOY_DIR_PRD
   DEPLOY_HOST_STG / DEPLOY_HOST_PRD
 EOF
@@ -59,20 +91,22 @@ run_compose_local() {
   local command="$1"
   local dashboard_auth="$2"
   local logs_dir="$3"
+  local docker_registry="$4"
+  local docker_repo="$5"
 
   case "$command" in
     deploy|up)
-      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" docker compose -f "$COMPOSE_FILE" up -d
+      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" ARTIFACTORY_DOCKER_REGISTRY="$docker_registry" ARTIFACTORY_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" up -d
       ;;
     down)
-      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" docker compose -f "$COMPOSE_FILE" down
+      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" ARTIFACTORY_DOCKER_REGISTRY="$docker_registry" ARTIFACTORY_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" down
       ;;
     restart)
-      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" docker compose -f "$COMPOSE_FILE" down
-      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" docker compose -f "$COMPOSE_FILE" up -d
+      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" ARTIFACTORY_DOCKER_REGISTRY="$docker_registry" ARTIFACTORY_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" down
+      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" ARTIFACTORY_DOCKER_REGISTRY="$docker_registry" ARTIFACTORY_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" up -d
       ;;
     config)
-      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" docker compose -f "$COMPOSE_FILE" config
+      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" ARTIFACTORY_DOCKER_REGISTRY="$docker_registry" ARTIFACTORY_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" config
       ;;
     *)
       echo "Unknown command '$command'" >&2
@@ -82,12 +116,31 @@ run_compose_local() {
   esac
 }
 
+ensure_artifactory_images() {
+  if [ "${SKIP_ARTIFACTORY_MIRROR:-false}" = "true" ]; then
+    return
+  fi
+
+  local target_env="$1"
+  local mirror_script="$ROOT_DIR/../artifactory/mirror-images.sh"
+
+  if [ ! -x "$mirror_script" ]; then
+    echo "Mirror script not executable: $mirror_script" >&2
+    echo "Run: chmod +x $mirror_script" >&2
+    exit 1
+  fi
+
+  ARTIFACTORY_ENV="$target_env" "$mirror_script" --env "$target_env" --project traefik
+}
+
 run_compose_remote() {
   local command="$1"
   local dashboard_auth="$2"
   local deploy_host="$3"
   local deploy_dir="$4"
   local logs_dir="$5"
+  local docker_registry="$6"
+  local docker_repo="$7"
 
   echo "Syncing Traefik files to $deploy_host:$deploy_dir"
   ssh "$deploy_host" "mkdir -p '$deploy_dir' '$logs_dir/traefik'"
@@ -96,7 +149,7 @@ run_compose_remote() {
     --exclude='*.log' \
     "$ROOT_DIR/" "$deploy_host:$deploy_dir/"
 
-  local remote_compose="TRAEFIK_DASHBOARD_AUTH='$dashboard_auth' LOGS_DIR='$logs_dir' docker compose -f '$deploy_dir/docker-compose.yml'"
+  local remote_compose="TRAEFIK_DASHBOARD_AUTH='$dashboard_auth' LOGS_DIR='$logs_dir' ARTIFACTORY_DOCKER_REGISTRY='$docker_registry' ARTIFACTORY_DOCKER_REPO='$docker_repo' docker compose -f '$deploy_dir/docker-compose.yml'"
 
   case "$command" in
     deploy|up)
@@ -138,6 +191,8 @@ main() {
     exit 0
   fi
 
+  load_env_file "$target_env"
+
   local dashboard_auth
   dashboard_auth="$(resolve_env_var "TRAEFIK_DASHBOARD_AUTH" "$target_env" "")"
   if [ -z "$dashboard_auth" ]; then
@@ -157,10 +212,30 @@ main() {
   local deploy_dir
   deploy_dir="$(resolve_env_var "DEPLOY_DIR" "$target_env" "$app_data_dir/traefik-$target_env")"
 
-  if [ -n "$deploy_host" ]; then
-    run_compose_remote "$command" "$dashboard_auth" "$deploy_host" "$deploy_dir" "$logs_dir"
+  case "$command" in
+    deploy|up|restart)
+      ensure_artifactory_images "$target_env"
+      ;;
+  esac
+
+  local docker_registry
+  docker_registry="$(resolve_env_var "ARTIFACTORY_DOCKER_REGISTRY" "$target_env" "")"
+  if [ -z "$docker_registry" ]; then
+    echo "ARTIFACTORY_DOCKER_REGISTRY (or ARTIFACTORY_DOCKER_REGISTRY_${target_env^^}) must be set" >&2
+    exit 1
+  fi
+
+  local docker_repo
+  docker_repo="$(resolve_env_var "ARTIFACTORY_DOCKER_REPO" "$target_env" "")"
+  if [ -z "$docker_repo" ]; then
+    echo "ARTIFACTORY_DOCKER_REPO (or ARTIFACTORY_DOCKER_REPO_${target_env^^}) must be set" >&2
+    exit 1
+  fi
+
+  if [ -n "$deploy_host" ] && [ "$deploy_host" != "LOCAL" ]; then
+    run_compose_remote "$command" "$dashboard_auth" "$deploy_host" "$deploy_dir" "$logs_dir" "$docker_registry" "$docker_repo"
   else
-    run_compose_local "$command" "$dashboard_auth" "$logs_dir"
+    run_compose_local "$command" "$dashboard_auth" "$logs_dir" "$docker_registry" "$docker_repo"
   fi
 }
 

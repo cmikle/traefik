@@ -4,7 +4,7 @@ networks:
 
 services:
   traefik:
-    image: traefik:v3.3
+    image: ${ARTIFACTORY_DOCKER_REGISTRY}/${ARTIFACTORY_DOCKER_REPO}/traefik:v3.3
     container_name: infra-traefik
     command:
       - --entrypoints.websecure.address=:443
@@ -24,7 +24,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./dynamic/tls.yml:/etc/traefik/dynamic/tls.yml:ro
       - ./certs:/certs:ro
-      - ${LOGS_DIR:-/var/logs}/traefik:/var/log/traefik
+      - ${LOGS_DIR}/traefik:/var/log/traefik
     networks:
       - traefik
     labels:
