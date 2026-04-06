@@ -130,7 +130,7 @@ ensure_artifactory_images() {
     exit 1
   fi
 
-  ARTIFACTORY_ENV="$target_env" "$mirror_script" --env "$target_env" --project traefik
+  ARTIFACTORY_ENV="$target_env" "$mirror_script" "$target_env" --project traefik
 }
 
 run_compose_remote() {
