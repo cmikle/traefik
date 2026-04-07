@@ -4,7 +4,7 @@ networks:
 
 services:
   traefik:
-    image: ${ARTIFACTORY_DOCKER_REGISTRY}/${ARTIFACTORY_DOCKER_REPO}/traefik:v3.3
+    image: traefik:v3.3
     container_name: infra-traefik
     command:
       - --entrypoints.websecure.address=:443
@@ -13,7 +13,8 @@ services:
       - --providers.docker=true
       - --providers.docker.exposedbydefault=false
       - --providers.docker.network=traefik
-      - --providers.file.filename=/etc/traefik/dynamic/tls.yml
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.file.watch=true
       - --log=true
       - --log.filepath=/var/log/traefik/traefik.log
       - --accesslog=true
@@ -22,7 +23,7 @@ services:
       - "443:443"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./dynamic/tls.yml:/etc/traefik/dynamic/tls.yml:ro
+      - ./dynamic:/etc/traefik/dynamic:ro
       - ./certs:/certs:ro
       - ${LOGS_DIR}/traefik:/var/log/traefik
     networks:

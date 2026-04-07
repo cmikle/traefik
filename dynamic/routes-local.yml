@@ -1,0 +1,67 @@
+http:
+  routers:
+    theshop-local:
+      rule: "Host(`local.theshop.com`)"
+      service: theshop-local
+      entryPoints:
+        - websecure
+      tls: true
+
+    kibana-local:
+      rule: "Host(`kibana.local.theshop.com`)"
+      service: kibana-local
+      entryPoints:
+        - websecure
+      tls: true
+
+    portainer-local:
+      rule: "Host(`portainer.local.theshop.com`)"
+      service: portainer-local
+      entryPoints:
+        - websecure
+      tls: true
+
+    artifactory-local:
+      rule: "Host(`artifactory.local.theshop.com`)"
+      service: artifactory-local
+      entryPoints:
+        - websecure
+      tls: true
+
+    db-local:
+      rule: "Host(`db.local.theshop.com`)"
+      service: db-local
+      entryPoints:
+        - websecure
+      tls: true
+
+  services:
+    theshop-local:
+      loadBalancer:
+        servers:
+          - url: "http://webshop:8080"
+
+    kibana-local:
+      loadBalancer:
+        servers:
+          - url: "http://kibana:5601"
+
+    portainer-local:
+      loadBalancer:
+        servers:
+          - url: "http://portainer:9000"
+
+    artifactory-local:
+      loadBalancer:
+        servers:
+          - url: "http://artifactory:8081"
+
+    db-local:
+      loadBalancer:
+        servers:
+          - url: "http://db:3306"
+
+tls:
+  certificates:
+    - certFile: /certs/cert.pem
+      keyFile: /certs/key.pem
