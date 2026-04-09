@@ -35,6 +35,20 @@ http:
         - websecure
       tls: true
 
+    directus-local:
+      rule: "Host(`directus.local.theshop.com`)"
+      service: directus-local
+      entryPoints:
+        - websecure
+      tls: true
+
+    keycloak-local:
+      rule: "Host(`keycloak.local.theshop.com`)"
+      service: keycloak-local
+      entryPoints:
+        - websecure
+      tls: true
+
   services:
     theshop-local:
       loadBalancer:
@@ -60,6 +74,16 @@ http:
       loadBalancer:
         servers:
           - url: "http://db:3306"
+
+    directus-local:
+      loadBalancer:
+        servers:
+          - url: "http://directus:8055"
+
+    keycloak-local:
+      loadBalancer:
+        servers:
+          - url: "http://keycloak:8180"
 
 tls:
   certificates:
