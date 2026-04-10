@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+failures=()
+
+while IFS= read -r path; do
+  case "$path" in
+    deploy/config/env/*.env)
+      ;;
+    *)
+      continue
+      ;;
+  esac
+
+  if [ "$(basename "$path")" = "local.env" ]; then
+    continue
+  fi
+
+  if ! git show ":$path" | head -n 1 | grep -q '^\$ANSIBLE_VAULT'; then
+    failures+=("$path")
+  fi
+done < <(git diff --cached --name-only --diff-filter=ACMR)
+
+if [ "${#failures[@]}" -gt 0 ]; then
+  echo "Commit blocked: encrypted env files are required for staged non-local deploy env files." >&2
+  printf '  - %s\n' "${failures[@]}" >&2
+  echo "Run: enc <file>" >&2
+  exit 1
+fi
