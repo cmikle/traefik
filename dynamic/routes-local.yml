@@ -31,6 +31,8 @@ http:
     harbor-ui-local:
       rule: "Host(`harbor.local.theshop.com`)"
       service: harbor-ui-local
+      middlewares:
+        - harbor-ui-auth
       entryPoints:
         - websecure
       tls: true
@@ -39,6 +41,7 @@ http:
       rule: "Host(`harbor.local.theshop.com`) && (Path(`/ui`) || Path(`/ui/`))"
       service: harbor-ui-local
       middlewares:
+        - harbor-ui-auth
         - harbor-ui-redirect
       entryPoints:
         - websecure
@@ -107,6 +110,11 @@ http:
           - url: "http://keycloak:8180"
 
   middlewares:
+    harbor-ui-auth:
+      basicAuth:
+        users:
+          - "harboradmin:$apr1$zVbH4af8$vwYBGqJe9X3xRw3hwrhIs1"
+
     harbor-ui-redirect:
       redirectRegex:
         regex: "^https://harbor\\.local\\.theshop\\.com/ui/?$"
