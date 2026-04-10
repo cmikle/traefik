@@ -29,10 +29,17 @@ http:
       tls: true
 
     harbor-ui-local:
-      rule: "Host(`harbor.local.theshop.com`) && PathPrefix(`/ui`)"
+      rule: "Host(`harbor.local.theshop.com`)"
+      service: harbor-ui-local
+      entryPoints:
+        - websecure
+      tls: true
+
+    harbor-ui-shortcut-local:
+      rule: "Host(`harbor.local.theshop.com`) && (Path(`/ui`) || Path(`/ui/`))"
       service: harbor-ui-local
       middlewares:
-        - harbor-ui-strip-prefix
+        - harbor-ui-redirect
       entryPoints:
         - websecure
       tls: true
@@ -100,10 +107,10 @@ http:
           - url: "http://keycloak:8180"
 
   middlewares:
-    harbor-ui-strip-prefix:
-      stripPrefix:
-        prefixes:
-          - /ui
+    harbor-ui-redirect:
+      redirectRegex:
+        regex: "^https://harbor\\.local\\.theshop\\.com/ui/?$"
+        replacement: "https://harbor.local.theshop.com/"
 
 tls:
   certificates:
