@@ -21,9 +21,18 @@ http:
         - websecure
       tls: true
 
-    artifactory-local:
-      rule: "Host(`artifactory.local.theshop.com`)"
-      service: artifactory-local
+    harbor-local:
+      rule: "Host(`harbor.local.theshop.com`) && PathPrefix(`/v2`)"
+      service: harbor-local
+      entryPoints:
+        - websecure
+      tls: true
+
+    harbor-ui-local:
+      rule: "Host(`harbor.local.theshop.com`) && PathPrefix(`/ui`)"
+      service: harbor-ui-local
+      middlewares:
+        - harbor-ui-strip-prefix
       entryPoints:
         - websecure
       tls: true
@@ -65,10 +74,15 @@ http:
         servers:
           - url: "http://portainer:9000"
 
-    artifactory-local:
+    harbor-local:
       loadBalancer:
         servers:
-          - url: "http://artifactory:8081"
+          - url: "http://harbor:5000"
+
+    harbor-ui-local:
+      loadBalancer:
+        servers:
+          - url: "http://harbor-ui:80"
 
     db-local:
       loadBalancer:
@@ -84,6 +98,12 @@ http:
       loadBalancer:
         servers:
           - url: "http://keycloak:8180"
+
+  middlewares:
+    harbor-ui-strip-prefix:
+      stripPrefix:
+        prefixes:
+          - /ui
 
 tls:
   certificates:

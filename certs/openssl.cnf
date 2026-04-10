@@ -6,11 +6,18 @@ distinguished_name = dn
 x509_extensions = v3_req
 
 [dn]
-CN = 217.154.114.251
+CN = local.theshop.com
 
 [v3_req]
 subjectAltName = @alt_names
 
 [alt_names]
-IP.1 = 217.154.114.251
-DNS.1 = localhost
+DNS.1 = local.theshop.com
+DNS.2 = harbor.local.theshop.com
+DNS.3 = kibana.local.theshop.com
+DNS.4 = portainer.local.theshop.com
+DNS.5 = db.local.theshop.com
+DNS.6 = directus.local.theshop.com
+DNS.7 = keycloak.local.theshop.com
+DNS.8 = localhost
+
