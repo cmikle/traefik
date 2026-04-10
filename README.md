@@ -7,7 +7,7 @@ This folder contains reverse proxy infrastructure for TheShop environment.
 - Traefik v3.3 HTTPS entrypoint on port 443
 - Dashboard on `https://<host>/traefik/`
 - Shared Docker network `traefik` for routing app containers from other stacks
-- Static certificate wiring from `./certs`
+- Static certificate and dynamic route wiring from `/var/app/traefik/runtime`
 
 ## Requirements
 
@@ -67,6 +67,17 @@ export LOGS_DIR_STG='/var/logs'
 ```
 
 Traefik runtime files can live under `/var/app/traefik-<env>` by default via the deploy script.
+
+## Mount Policy
+
+Host-side bind mounts in this project are normalized to:
+
+- `/var/app` (runtime configs, certs, dynamic routes)
+- `/var/logs` (Traefik logs)
+
+Approved exception:
+
+- `/var/run/docker.sock` (read-only), required for Docker provider service discovery.
 
 ## Logs
 

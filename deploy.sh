@@ -90,23 +90,24 @@ resolve_env_var() {
 run_compose_local() {
   local command="$1"
   local dashboard_auth="$2"
-  local logs_dir="$3"
-  local docker_registry="$4"
-  local docker_repo="$5"
+  local app_data_dir="$3"
+  local logs_dir="$4"
+  local docker_registry="$5"
+  local docker_repo="$6"
 
   case "$command" in
     deploy|up)
-      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" HARBOR_DOCKER_REGISTRY="$docker_registry" HARBOR_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" up -d
+      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" APP_DATA_DIR="$app_data_dir" LOGS_DIR="$logs_dir" HARBOR_DOCKER_REGISTRY="$docker_registry" HARBOR_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" up -d
       ;;
     down)
-      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" HARBOR_DOCKER_REGISTRY="$docker_registry" HARBOR_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" down
+      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" APP_DATA_DIR="$app_data_dir" LOGS_DIR="$logs_dir" HARBOR_DOCKER_REGISTRY="$docker_registry" HARBOR_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" down
       ;;
     restart)
-      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" HARBOR_DOCKER_REGISTRY="$docker_registry" HARBOR_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" down
-      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" HARBOR_DOCKER_REGISTRY="$docker_registry" HARBOR_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" up -d
+      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" APP_DATA_DIR="$app_data_dir" LOGS_DIR="$logs_dir" HARBOR_DOCKER_REGISTRY="$docker_registry" HARBOR_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" down
+      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" APP_DATA_DIR="$app_data_dir" LOGS_DIR="$logs_dir" HARBOR_DOCKER_REGISTRY="$docker_registry" HARBOR_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" up -d
       ;;
     config)
-      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" LOGS_DIR="$logs_dir" HARBOR_DOCKER_REGISTRY="$docker_registry" HARBOR_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" config
+      TRAEFIK_DASHBOARD_AUTH="$dashboard_auth" APP_DATA_DIR="$app_data_dir" LOGS_DIR="$logs_dir" HARBOR_DOCKER_REGISTRY="$docker_registry" HARBOR_DOCKER_REPO="$docker_repo" docker compose -f "$COMPOSE_FILE" config
       ;;
     *)
       echo "Unknown command '$command'" >&2
@@ -114,6 +115,26 @@ run_compose_local() {
       exit 1
       ;;
   esac
+}
+
+run_privileged() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$@"
+  else
+    echo "This command needs elevated privileges to prepare Traefik runtime directories" >&2
+    exit 1
+  fi
+}
+
+prepare_runtime_assets_local() {
+  local app_data_dir="$1"
+
+  run_privileged mkdir -p "$app_data_dir/traefik/runtime"
+  run_privileged rm -rf "$app_data_dir/traefik/runtime/dynamic" "$app_data_dir/traefik/runtime/certs"
+  run_privileged cp -R "$ROOT_DIR/dynamic" "$app_data_dir/traefik/runtime/dynamic"
+  run_privileged cp -R "$ROOT_DIR/certs" "$app_data_dir/traefik/runtime/certs"
 }
 
 ensure_harbor_images() {
@@ -138,18 +159,23 @@ run_compose_remote() {
   local dashboard_auth="$2"
   local deploy_host="$3"
   local deploy_dir="$4"
-  local logs_dir="$5"
-  local docker_registry="$6"
-  local docker_repo="$7"
+  local app_data_dir="$5"
+  local logs_dir="$6"
+  local docker_registry="$7"
+  local docker_repo="$8"
 
   echo "Syncing Traefik files to $deploy_host:$deploy_dir"
-  ssh "$deploy_host" "mkdir -p '$deploy_dir' '$logs_dir/traefik'"
+  ssh "$deploy_host" "mkdir -p '$deploy_dir' '$logs_dir/traefik' '$app_data_dir/traefik/runtime'"
   rsync -az --delete \
     --exclude='.git' \
     --exclude='*.log' \
     "$ROOT_DIR/" "$deploy_host:$deploy_dir/"
 
-  local remote_compose="TRAEFIK_DASHBOARD_AUTH='$dashboard_auth' LOGS_DIR='$logs_dir' HARBOR_DOCKER_REGISTRY='$docker_registry' HARBOR_DOCKER_REPO='$docker_repo' docker compose -f '$deploy_dir/docker-compose.yml'"
+  ssh "$deploy_host" "rm -rf '$app_data_dir/traefik/runtime/dynamic' '$app_data_dir/traefik/runtime/certs'"
+  rsync -az "$ROOT_DIR/dynamic/" "$deploy_host:$app_data_dir/traefik/runtime/dynamic/"
+  rsync -az "$ROOT_DIR/certs/" "$deploy_host:$app_data_dir/traefik/runtime/certs/"
+
+  local remote_compose="TRAEFIK_DASHBOARD_AUTH='$dashboard_auth' APP_DATA_DIR='$app_data_dir' LOGS_DIR='$logs_dir' HARBOR_DOCKER_REGISTRY='$docker_registry' HARBOR_DOCKER_REPO='$docker_repo' docker compose -f '$deploy_dir/docker-compose.yml'"
 
   case "$command" in
     deploy|up)
@@ -233,9 +259,12 @@ main() {
   fi
 
   if [ -n "$deploy_host" ] && [ "$deploy_host" != "LOCAL" ]; then
-    run_compose_remote "$command" "$dashboard_auth" "$deploy_host" "$deploy_dir" "$logs_dir" "$docker_registry" "$docker_repo"
+    run_compose_remote "$command" "$dashboard_auth" "$deploy_host" "$deploy_dir" "$app_data_dir" "$logs_dir" "$docker_registry" "$docker_repo"
   else
-    run_compose_local "$command" "$dashboard_auth" "$logs_dir" "$docker_registry" "$docker_repo"
+    if [ "$command" != "down" ]; then
+      prepare_runtime_assets_local "$app_data_dir"
+    fi
+    run_compose_local "$command" "$dashboard_auth" "$app_data_dir" "$logs_dir" "$docker_registry" "$docker_repo"
   fi
 }
 
