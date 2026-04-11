@@ -9,6 +9,14 @@ This folder contains reverse proxy infrastructure for TheShop environment.
 - Shared Docker network `traefik` for routing app containers from other stacks
 - Static certificate and dynamic route wiring from `/var/app/traefik/runtime`
 
+## Prerequisites
+
+The Traefik image is pulled from Harbor (`${IMAGE_PREFIX}`). Run Harbor init before first deploy:
+
+```bash
+./theshop-stack/init-harbor.sh local
+```
+
 ## Requirements
 
 - Docker and Docker Compose
@@ -67,6 +75,15 @@ export LOGS_DIR_STG='/var/logs'
 ```
 
 Traefik runtime files can live under `/var/app/traefik-<env>` by default via the deploy script.
+
+## Native development mode
+
+In native dev mode TheShop runs on the host JVM. Traefik needs to forward `local.theshop.com` to the host instead of the `webshop` Docker container. Two things are required:
+
+1. `extra_hosts: - "host.docker.internal:host-gateway"` is set in `docker-compose.yml` so Traefik can resolve the host from inside the container.
+2. `deploy-native-deps.sh start` writes a runtime route override file (`routes-native-override.yml` with priority 110) into the dynamic config directory, pointing `local.theshop.com` → `http://host.docker.internal:8080`.
+
+This override is automatically removed by `deploy-native-deps.sh stop`.
 
 ## Mount Policy
 
