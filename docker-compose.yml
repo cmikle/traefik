@@ -26,6 +26,8 @@ services:
       - ${APP_DATA_DIR}/traefik/runtime/dynamic:/etc/traefik/dynamic:ro
       - ${APP_DATA_DIR}/traefik/runtime/certs:/certs:ro
       - ${LOGS_DIR}/traefik:/var/log/traefik
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - traefik
     labels:
