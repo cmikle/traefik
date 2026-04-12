@@ -14,7 +14,7 @@ This folder contains reverse proxy infrastructure for TheShop environment.
 The Traefik image is pulled from Harbor (`${IMAGE_PREFIX}`). Run Harbor init before first deploy:
 
 ```bash
-./theshop-stack/init-harbor.sh local
+./theshop-stack/deploy/init-harbor.sh local
 ```
 
 ## Requirements
