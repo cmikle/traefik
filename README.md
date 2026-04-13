@@ -9,6 +9,18 @@ This folder contains reverse proxy infrastructure for TheShop environment.
 - Shared Docker network `traefik` for routing app containers from other stacks
 - Static certificate and dynamic route wiring from `/var/app/traefik/runtime`
 
+Current local dynamic routes include:
+
+- `https://local.theshop.com`
+- `https://kibana.local.theshop.com`
+- `https://portainer.local.theshop.com`
+- `https://harbor.local.theshop.com`
+- `https://db.local.theshop.com`
+- `https://directus.local.theshop.com`
+- `https://keycloak.local.theshop.com`
+- `https://grafana.local.theshop.com`
+- `https://prometheus.local.theshop.com`
+
 ## Prerequisites
 
 The Traefik image is pulled from Harbor (`${IMAGE_PREFIX}`). Run Harbor init before first deploy:

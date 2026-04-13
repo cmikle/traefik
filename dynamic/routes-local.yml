@@ -68,6 +68,20 @@ http:
         - websecure
       tls: true
 
+    grafana-local:
+      rule: "Host(`grafana.local.theshop.com`)"
+      service: grafana-local
+      entryPoints:
+        - websecure
+      tls: true
+
+    prometheus-local:
+      rule: "Host(`prometheus.local.theshop.com`)"
+      service: prometheus-local
+      entryPoints:
+        - websecure
+      tls: true
+
   services:
     theshop-local:
       loadBalancer:
@@ -108,6 +122,16 @@ http:
       loadBalancer:
         servers:
           - url: "http://keycloak:8180"
+
+    grafana-local:
+      loadBalancer:
+        servers:
+          - url: "http://monitoring-grafana:3000"
+
+    prometheus-local:
+      loadBalancer:
+        servers:
+          - url: "http://monitoring-prometheus:9090"
 
   middlewares:
     harbor-ui-auth:

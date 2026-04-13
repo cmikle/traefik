@@ -14,10 +14,13 @@ subjectAltName = @alt_names
 [alt_names]
 DNS.1 = local.theshop.com
 DNS.2 = harbor.local.theshop.com
-DNS.3 = kibana.local.theshop.com
-DNS.4 = portainer.local.theshop.com
-DNS.5 = db.local.theshop.com
-DNS.6 = directus.local.theshop.com
-DNS.7 = keycloak.local.theshop.com
-DNS.8 = localhost
+DNS.3 = artifactory.local.theshop.com
+DNS.4 = kibana.local.theshop.com
+DNS.5 = portainer.local.theshop.com
+DNS.6 = db.local.theshop.com
+DNS.7 = directus.local.theshop.com
+DNS.8 = keycloak.local.theshop.com
+DNS.9 = grafana.local.theshop.com
+DNS.10 = prometheus.local.theshop.com
+DNS.11 = localhost
 
